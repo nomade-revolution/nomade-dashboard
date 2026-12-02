@@ -48,6 +48,7 @@ describe("Given the CompanyPage", () => {
           1,
           10,
           expect.objectContaining({
+            order: [{ by: "created_at", dir: "DESC" }],
             filters: expect.objectContaining({ search: "Maria Vallespi" }),
           }),
         );
@@ -64,9 +65,72 @@ describe("Given the CompanyPage", () => {
           2,
           10,
           expect.objectContaining({
+            order: [{ by: "created_at", dir: "DESC" }],
             filters: expect.objectContaining({ search: "Maria Vallespi" }),
           }),
         );
+      });
+    });
+  });
+
+  describe("When the clients list loads", () => {
+    test("Then it requests created_at descending when no column sort is set", async () => {
+      const getCompaniesPaginated = vi.fn();
+      renderPageOnRoute(
+        "/clientes/page/:page",
+        "/clientes/page/1",
+        <CompanyContext.Provider
+          value={mockCompanyContextValue(getCompaniesPaginated)}
+        >
+          <CompaniesPage />
+        </CompanyContext.Provider>,
+      );
+
+      await waitFor(() => {
+        expect(getCompaniesPaginated).toHaveBeenCalledWith(1, 10, {
+          order: [{ by: "created_at", dir: "DESC" }],
+        });
+      });
+    });
+
+    test("Then page 2 keeps the default newest-first order", async () => {
+      const getCompaniesPaginated = vi.fn();
+      renderPageOnRoute(
+        "/clientes/page/:page",
+        "/clientes/page/2",
+        <CompanyContext.Provider
+          value={mockCompanyContextValue(getCompaniesPaginated)}
+        >
+          <CompaniesPage />
+        </CompanyContext.Provider>,
+      );
+
+      await waitFor(() => {
+        expect(getCompaniesPaginated).toHaveBeenCalledWith(2, 10, {
+          order: [{ by: "created_at", dir: "DESC" }],
+        });
+      });
+    });
+
+    test("Then a selected column sort is sent instead of the default", async () => {
+      const getCompaniesPaginated = vi.fn();
+      renderPageOnRoute(
+        "/clientes/page/:page",
+        "/clientes/page/1",
+        <CompanyContext.Provider
+          value={{
+            ...mockCompanyContextValue(getCompaniesPaginated),
+            orderCompanies: { sortTag: "company_status", direction: "ASC" },
+          }}
+        >
+          <CompaniesPage />
+        </CompanyContext.Provider>,
+      );
+
+      await waitFor(() => {
+        expect(getCompaniesPaginated).toHaveBeenCalledWith(1, 10, {
+          order: [{ by: "company_status", dir: "ASC" }],
+        });
       });
     });
   });
