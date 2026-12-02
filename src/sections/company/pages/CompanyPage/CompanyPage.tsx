@@ -15,6 +15,7 @@ import { companyTableHeaderSections } from "../../utils/companySections";
 import { IoAddCircle } from "react-icons/io5";
 import ReusableModal from "sections/shared/components/ReusableModal/ReusableModal";
 import CompanyForm from "sections/company/components/CompanyForm/CompanyForm";
+import { DEFAULT_COMPANIES_ORDER } from "sections/company/CompanyContext/CompanyContext";
 import { useCompanyContext } from "sections/company/CompanyContext/useCompanyContext";
 import ExportFilesButton from "sections/shared/components/ExportButton/ExportButton";
 import ActionButton from "sections/shared/components/ActionButton/ActionButton";
@@ -76,12 +77,12 @@ const CompaniesPage = (): React.ReactElement => {
 
   const gteCompaniesData = useCallback(() => {
     const filters: FilterParams = {};
+    const activeOrder =
+      orderCompanies?.sortTag && orderCompanies?.direction
+        ? orderCompanies
+        : DEFAULT_COMPANIES_ORDER;
 
-    if (orderCompanies?.sortTag) {
-      filters.order = [
-        { by: orderCompanies.sortTag, dir: orderCompanies.direction },
-      ];
-    }
+    filters.order = [{ by: activeOrder.sortTag, dir: activeOrder.direction }];
 
     if (searchParam) {
       (filters as any).filters = {};

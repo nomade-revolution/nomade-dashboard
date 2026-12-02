@@ -30,6 +30,11 @@ import {
 import { useAuthContext } from "sections/auth/AuthContext/useAuthContext";
 import { FilterParams } from "../../shared/interfaces/interfaces";
 
+export const DEFAULT_COMPANIES_ORDER: OrderItem = {
+  sortTag: "created_at",
+  direction: "DESC",
+};
+
 interface ContextState {
   loading: boolean;
   isSuccess: boolean;
@@ -90,7 +95,7 @@ export const CompanyContextProvider = ({
     {} as PaginationStucture,
   );
   const [orderCompanies, setOrderCompanies] = useState<OrderItem>(
-    {} as OrderItem,
+    DEFAULT_COMPANIES_ORDER,
   );
   const searchAbortRef = useRef<AbortController | null>(null);
 

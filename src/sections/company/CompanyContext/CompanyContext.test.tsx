@@ -7,6 +7,16 @@ import { Company } from "modules/user/domain/User";
 import { CompanyContextProvider } from "./CompanyContext";
 import { useCompanyContext } from "./useCompanyContext";
 
+const OrderProbe = () => {
+  const { orderCompanies } = useCompanyContext();
+
+  return (
+    <div data-testid="companies-order">
+      {`${orderCompanies.sortTag}:${orderCompanies.direction}`}
+    </div>
+  );
+};
+
 const getCompanyOptions = vi.fn();
 
 const repository = {
@@ -72,6 +82,20 @@ const renderProbe = () =>
       <OptionsProbe />
     </CompanyContextProvider>,
   );
+
+describe("Given the companies order", () => {
+  test("Then the list starts sorted by created_at descending", () => {
+    render(
+      <CompanyContextProvider repository={repository}>
+        <OrderProbe />
+      </CompanyContextProvider>,
+    );
+
+    expect(screen.getByTestId("companies-order")).toHaveTextContent(
+      "created_at:DESC",
+    );
+  });
+});
 
 describe("Given fetchCompanyOptions", () => {
   beforeEach(() => {
