@@ -59,7 +59,7 @@ export const EMAIL_ITEMS: readonly EmailItem[] = [
     subject: "Hemos recibido tu solicitud de información",
     trigger: "auto",
     send_when:
-      "Se envía al cliente (usuario de la company) cuando completa el registro de company (POST /api/companies/register).",
+      "Actualmente no se envía: ningún flujo lo dispara. Al completar el registro (POST /api/companies/register) se envía el 8.1.",
     mailableClass: "CompanyRegistrationReceivedEmail",
   },
   {
@@ -91,9 +91,8 @@ export const EMAIL_ITEMS: readonly EmailItem[] = [
   },
   {
     n: "8.1",
-    title: "Company Registration Onboarding Email",
-    subject:
-      "✅ Hemos recibido tu ficha – Nos pondremos en contacto para el onboarding",
+    title: "Registro completado (ficha recibida)",
+    subject: "Hemos recibido tu ficha de registro en Nomade",
     trigger: "company",
     send_when:
       "Se envía al cliente cuando completa el registro de company (POST /api/companies/register).",
