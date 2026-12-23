@@ -4,6 +4,7 @@ import {
   FilterParams,
   PaginationStucture,
 } from "sections/shared/interfaces/interfaces";
+import { HttpResponseInterface } from "@core";
 import { LeadsRepository } from "modules/leads/domain/LeadsRepository";
 import { Lead, LeadsApiResponse } from "modules/leads/domain/Leads";
 import {
@@ -40,7 +41,7 @@ interface ContextState {
   ) => void;
   setOrder: (order: OrderItem) => void;
   order: OrderItem;
-  sendLinkForLead: (lead_id: number) => void;
+  sendLinkForLead: (lead_id: number) => Promise<HttpResponseInterface<Lead>>;
   getLeadFromHash: (hash: string) => void;
   badgeCount: number;
   getLeadsStatusBadge: () => void;

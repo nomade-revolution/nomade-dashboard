@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useRef, useState } from "react";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
@@ -7,11 +8,11 @@ import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import Slide from "@mui/material/Slide";
 import { TransitionProps } from "@mui/material/transitions";
+import { Box } from "@mui/material";
 import { GoAlert } from "react-icons/go";
-import useDialog from "sections/shared/hooks/useDialog/useDialog";
-import SuccessFeedback from "../Feedbacks/components/SuccessFeedback/SuccessFeedback";
 import { useLeadsContext } from "sections/leads/LeadsContext/useLeadsContext";
 import { useNavigate } from "react-router-dom";
+import theme from "assets/styles/theme";
 
 const Transition = React.forwardRef(function Transition(
   props: TransitionProps & {
@@ -33,16 +34,60 @@ export default function LeadDialog({
   handleClose,
   leadId,
 }: DialogDeleteConfirmProps) {
-  const { isSuccess } = useDialog();
   const { sendLinkForLead } = useLeadsContext();
   const navigate = useNavigate();
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isSendingRef = useRef(false);
+  const shownError = error;
+
+  const handleDialogClose = () => {
+    if (isSendingRef.current) {
+      return;
+    }
+    setError(null);
+    handleClose();
+  };
+
+  const handleSend = async () => {
+    if (isSendingRef.current) {
+      return;
+    }
+
+    isSendingRef.current = true;
+    setIsSending(true);
+    setError(null);
+
+    try {
+      const response = await sendLinkForLead(leadId);
+
+      if (response.success === true) {
+        handleClose();
+        setTimeout(() => {
+          navigate(0);
+        }, 500);
+        return;
+      }
+
+      setError("No se ha podido enviar el link. Inténtalo de nuevo.");
+      isSendingRef.current = false;
+      setIsSending(false);
+    } catch {
+      setError(
+        "No hemos podido confirmar el envío. Comprueba tu conexión e inténtalo de nuevo.",
+      );
+      isSendingRef.current = false;
+      setIsSending(false);
+    }
+  };
+
   return (
     <div>
       <Dialog
         open={open}
         TransitionComponent={Transition}
         keepMounted
-        onClose={handleClose}
+        onClose={handleDialogClose}
         sx={{}}
       >
         <DialogTitle
@@ -56,25 +101,39 @@ export default function LeadDialog({
           Alerta
         </DialogTitle>
         <DialogContent>
-          <DialogContentText>{`¿Estás seguro/a de enviar este lead? Haciendo click en aceptar,
-            enviarás el lead`}</DialogContentText>
+          <DialogContentText>
+            ¿Quieres enviar el link de registro a este lead?
+          </DialogContentText>
+          {shownError && (
+            <Box
+              component="p"
+              role="alert"
+              sx={{
+                mt: 2,
+                mb: 0,
+                color: theme.fontsColors.error,
+                fontWeight: 700,
+                fontSize: "14px",
+              }}
+            >
+              {shownError}
+            </Box>
+          )}
         </DialogContent>
         <DialogActions>
           <Button
-            onClick={async () => {
-              await sendLinkForLead(leadId);
-              handleClose();
-              setTimeout(() => {
-                navigate(0);
-              }, 500);
-            }}
+            onClick={handleSend}
             sx={{ color: "#000", fontWeight: 700 }}
-            disabled={false}
+            disabled={isSending}
           >
-            {isSuccess ? <SuccessFeedback text="Cancelado" /> : "Enviar"}
+            {isSending ? "Enviando…" : "Enviar"}
           </Button>
 
-          <Button onClick={handleClose} sx={{ color: "#000", fontWeight: 700 }}>
+          <Button
+            onClick={handleDialogClose}
+            sx={{ color: "#000", fontWeight: 700 }}
+            disabled={isSending}
+          >
             Cancelar
           </Button>
         </DialogActions>
