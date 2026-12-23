@@ -48,6 +48,34 @@ interface ContextState {
   exportOffersExcel: () => void;
 }
 
+const offerSaveErrorMessage = (response: unknown): string => {
+  if (!response || typeof response !== "object") {
+    return "No se ha podido guardar la oferta.";
+  }
+
+  const payload = response as {
+    errors?: { active?: string[] | string };
+    message?: unknown;
+    error?: unknown;
+  };
+  const activeErrors = payload.errors?.active;
+  const firstActiveError = Array.isArray(activeErrors)
+    ? activeErrors[0]
+    : activeErrors;
+
+  if (typeof firstActiveError === "string" && firstActiveError) {
+    return firstActiveError;
+  }
+  if (typeof payload.message === "string" && payload.message) {
+    return payload.message;
+  }
+  if (typeof payload.error === "string" && payload.error) {
+    return payload.error;
+  }
+
+  return "No se ha podido guardar la oferta.";
+};
+
 export const OffersContext = createContext<ContextState>({} as ContextState);
 
 export const OffersContextProvider = ({
@@ -144,31 +172,42 @@ export const OffersContextProvider = ({
 
   const modifyOffer = async (offer: FormData, offer_id?: number) => {
     setLoading(true);
-    const response = await editOffer(repository, offer, offer_id!);
+    try {
+      const response = await editOffer(repository, offer, offer_id!);
 
-    // Backend response received
+      if (isHttpSuccessResponse(response)) {
+        setIsSuccess(true);
+        const newOffers = offers.map((prevOffer) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          if (prevOffer.id === (response as any).data.id) {
+            return response.data;
+          }
+          return prevOffer;
+        });
+        setOffers(newOffers as unknown as FullOffer[]);
+        setOffer(response.data as unknown as FullOffer);
+      } else {
+        setError(offerSaveErrorMessage(response));
+      }
 
-    if (isHttpSuccessResponse(response)) {
-      setIsSuccess(true);
-      const newOffers = offers.map((prevOffer) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        if (prevOffer.id === (response as any).data.id) {
-          return response.data;
-        }
-        return prevOffer;
-      });
-      setOffers(newOffers as unknown as FullOffer[]);
-      setOffer(response.data as unknown as FullOffer);
-    } else {
-      setError(response.error as never);
+      setTimeout(() => {
+        setIsSuccess(false);
+        setError("");
+      }, 8000);
+      return response;
+    } catch {
+      setError("No se ha podido guardar la oferta.");
+      setTimeout(() => {
+        setIsSuccess(false);
+        setError("");
+      }, 8000);
+      return {
+        success: false,
+        message: "No se ha podido guardar la oferta.",
+      };
+    } finally {
+      setLoading(false);
     }
-
-    setTimeout(() => {
-      setIsSuccess(false);
-      setError("");
-    }, 3000);
-    setLoading(false);
-    return response;
   };
 
   return (
