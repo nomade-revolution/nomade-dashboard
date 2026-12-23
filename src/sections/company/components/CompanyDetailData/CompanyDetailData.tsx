@@ -24,11 +24,7 @@ const CompanyDetailData = ({ company }: Props): React.ReactElement => {
   const navigate = useNavigate();
 
   const handleNavigate = () => {
-    navigate("/collabs/page/1", {
-      state: {
-        company_id: company.id,
-      },
-    });
+    navigate(`/collabs/page/1?client=${company.id}`);
   };
 
   const offerButtons =

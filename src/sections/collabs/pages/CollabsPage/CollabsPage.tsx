@@ -4,12 +4,7 @@ import DashboardTable from "sections/shared/components/DashboardTable/DashboardT
 import Loader from "sections/shared/components/Loader/Loader";
 import PaginationComponent from "sections/shared/components/Pagination/PaginationComponent";
 import { SectionTypes } from "sections/shared/interfaces/interfaces";
-import {
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ReusablePageStyled from "assets/styles/ReusablePageStyled";
 import SearchBar from "sections/shared/components/SearchBar/SearchBar";
 import { useCollabsContext } from "sections/collabs/CollabsContext/useCollabsContext";
@@ -48,7 +43,6 @@ const CollabsPage = (): React.ReactElement => {
   const [collabStateActionType, setCollabStateActionType] =
     useState<CollabActionTypes | null>(null);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
-  const { state } = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const {
@@ -60,6 +54,7 @@ const CollabsPage = (): React.ReactElement => {
     exportCollabsExcel,
     isSuccess: isCreateCollabSuccess,
     resetCreateCollabSuccess,
+    isListError,
   } = useCollabsContext();
 
   const { user, selectedCompany } = useAuthContext();
@@ -80,7 +75,12 @@ const CollabsPage = (): React.ReactElement => {
   const { page } = useParams();
   const [filterId, setFilterId] = useState<string>("");
   const { getInfluencersWithParams, influencers } = useInfluencerContext();
-  const { getCompaniesWithParams, companies } = useCompanyContext();
+  const { getCompaniesWithParams, companies, fetchCompanyById } =
+    useCompanyContext();
+  const [companyFilter, setCompanyFilter] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
   const searchParam = searchParams.get("search") ?? "";
   const stateParam = searchParams.get("states") ?? "";
   const influencerParam = searchParams.get("influencer") ?? "";
@@ -195,18 +195,45 @@ const CollabsPage = (): React.ReactElement => {
   const [isOpenFilters, setIsOpenFilters] = useState<boolean>(false);
 
   useEffect(() => {
-    if (state?.company_id && !searchParams.get("client")) {
-      navigateToPageWithParams(1, { client: state.company_id });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state?.company_id]);
-
-  useEffect(() => {
     setSearchText(searchParam);
     setFilterId(stateParam);
     setInfluencerSelect(influencerParam ? +influencerParam : null);
     setCompanySelect(companyParam ? +companyParam : null);
   }, [searchParam, stateParam, influencerParam, companyParam]);
+
+  useEffect(() => {
+    if (!companyParam) {
+      setCompanyFilter(null);
+      return;
+    }
+
+    const clientId = +companyParam;
+    const companyFromList = companies.find(
+      (company) => company.id === clientId,
+    );
+
+    if (companyFromList) {
+      setCompanyFilter({ id: clientId, name: companyFromList.company });
+      return;
+    }
+
+    if (user.type !== "Nomade") {
+      return;
+    }
+
+    let isCurrentClient = true;
+
+    fetchCompanyById(clientId).then((company) => {
+      if (!isCurrentClient || !company) {
+        return;
+      }
+      setCompanyFilter({ id: clientId, name: company.company });
+    });
+
+    return () => {
+      isCurrentClient = false;
+    };
+  }, [companyParam, companies, fetchCompanyById, user.type]);
 
   const queryKey = searchParams.toString();
 
@@ -365,7 +392,9 @@ const CollabsPage = (): React.ReactElement => {
                   : key === "influencer_id"
                     ? influencers.find((inf) => inf.id === value)?.name
                     : key === "company_id"
-                      ? companies.find((comp) => comp.id === value)?.company
+                      ? companyFilter?.id === +companyParam
+                        ? companyFilter.name
+                        : ""
                       : value}
               </span>
               <button onClick={() => handleRemoveFilter(key)}>
@@ -374,6 +403,13 @@ const CollabsPage = (): React.ReactElement => {
             </div>
           ))}
       </div>
+
+      {isListError && (
+        <p role="alert">
+          No se han podido cargar las collabs. Recarga la página para volver a
+          intentarlo.
+        </p>
+      )}
 
       <div className="dashboard__table">
         <DashboardTable
@@ -395,13 +431,15 @@ const CollabsPage = (): React.ReactElement => {
           setCollabStateActionType={setCollabStateActionType}
         />
       </div>
-      <PaginationComponent
-        current_page={pagination.current_page}
-        last_page={pagination.last_page}
-        per_page={pagination.per_page}
-        pageName={SectionTypes.collabs}
-        filterParams={toCleanQueryString(searchParams)}
-      />
+      {pagination.current_page && (
+        <PaginationComponent
+          current_page={pagination.current_page}
+          last_page={pagination.last_page}
+          per_page={pagination.per_page}
+          pageName={SectionTypes.collabs}
+          filterParams={toCleanQueryString(searchParams)}
+        />
+      )}
       <ReusableModal
         children={<CollabsForm />}
         openModal={isModalOpen}

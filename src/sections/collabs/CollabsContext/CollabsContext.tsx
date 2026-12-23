@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useState } from "react";
+import React, { createContext, useCallback, useRef, useState } from "react";
 import { isHttpSuccessResponse } from "../../shared/utils/typeGuards/typeGuardsFunctions";
 import { FullOffer } from "modules/offers/domain/Offer";
 import { CollabsRepository } from "modules/collabs/domain/CollabsRepository";
@@ -31,6 +31,7 @@ interface ContextState {
   collabRejectedReasons: RejectedCollab[];
   loading: boolean;
   error: string | null;
+  isListError: boolean;
   isSuccess: boolean;
   pagination: PaginationStucture;
   createLoading: boolean;
@@ -73,6 +74,8 @@ export const CollabsContextProvider = ({
   >([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [isListError, setIsListError] = useState<boolean>(false);
+  const lastListRequestRef = useRef(0);
   const [pagination, setPagination] = useState<PaginationStucture>(
     {} as PaginationStucture,
   );
@@ -84,14 +87,28 @@ export const CollabsContextProvider = ({
 
   const getAllCollabs = useCallback(
     async (page: number, per_page: number, params: FilterParams) => {
+      const requestId = ++lastListRequestRef.current;
       setLoading(true);
       setError(null);
-      const response = await collabsGetAll(repository, page, per_page, params);
-      if (isHttpSuccessResponse(response)) {
-        setLoading(false);
+      setIsListError(false);
+      const response = await collabsGetAll(
+        repository,
+        page,
+        per_page,
+        params,
+      ).catch(() => null);
+      if (requestId !== lastListRequestRef.current) {
+        return;
+      }
+      if (response && isHttpSuccessResponse(response)) {
         setCollabs(response.data.colabs);
         setPagination(response.data.pagination);
+      } else {
+        setCollabs([]);
+        setPagination({ current_page: page, last_page: page, per_page });
+        setIsListError(true);
       }
+      setLoading(false);
     },
     [repository],
   );
@@ -332,6 +349,7 @@ export const CollabsContextProvider = ({
         loading,
         createLoading,
         error,
+        isListError,
         isSuccess,
         pagination,
         getAllCollabs,
