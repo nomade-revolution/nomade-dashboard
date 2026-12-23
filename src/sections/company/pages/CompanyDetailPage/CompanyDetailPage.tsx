@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import Loader from "sections/shared/components/Loader/Loader";
 import GoBackButton from "sections/shared/components/GoBackButton/GoBackButton";
@@ -39,6 +39,22 @@ const InfluencerDetailPage = (): React.ReactElement | null => {
   const { getPlan, plan, updateCompanyPlanPeriod } = usePlansContext();
   const { handleIsDialogOpen } = useActions();
   const { id } = useParams();
+  // Company data was saved but the plan PUT failed: refresh when the form closes.
+  const pendingDetailRefreshRef = useRef(false);
+
+  const refreshCompanyDetail = (companyId: number) => {
+    getCompany(companyId);
+    getPlan(companyId);
+    getCompaniesStatusBadge();
+  };
+
+  const handleEditModalOpen = (open: boolean) => {
+    setIsModalOpen(open);
+    if (!open && pendingDetailRefreshRef.current && id) {
+      pendingDetailRefreshRef.current = false;
+      refreshCompanyDetail(+id);
+    }
+  };
 
   const handleDeleteButton = () => {
     handleIsDialogOpen(setIsDialogOpen);
@@ -109,11 +125,24 @@ const InfluencerDetailPage = (): React.ReactElement | null => {
     const res = await editCompanyCms(companyFormData, companyId);
     if (companyId && isHttpSuccessResponse(res)) {
       if (planPayload && planPayload.date) {
-        await updateCompanyPlanPeriod(companyId, planPayload);
+        try {
+          const planResponse = await updateCompanyPlanPeriod(
+            companyId,
+            planPayload,
+          );
+          // This endpoint returns { success, plan } without data, so
+          // isHttpSuccessResponse would always fail.
+          if (planResponse?.success !== true) {
+            pendingDetailRefreshRef.current = true;
+            return { success: false, planError: true };
+          }
+        } catch {
+          pendingDetailRefreshRef.current = true;
+          return { success: false, planError: true };
+        }
       }
-      getCompany(+companyId);
-      getPlan(+companyId);
-      getCompaniesStatusBadge();
+      pendingDetailRefreshRef.current = false;
+      refreshCompanyDetail(+companyId);
     }
     return res;
   };
@@ -248,11 +277,11 @@ const InfluencerDetailPage = (): React.ReactElement | null => {
                 onSubmit={handleEditCompany}
                 client={company}
                 type="edit"
-                setIsOpen={setIsModalOpen}
+                setIsOpen={handleEditModalOpen}
               />
             }
             openModal={isModalOpen}
-            setIsModalOpen={setIsModalOpen}
+            setIsModalOpen={handleEditModalOpen}
             type="client"
           />
           <ReusableModal
