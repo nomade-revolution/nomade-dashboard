@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useState } from "react";
+import { HttpResponseInterface } from "@core";
 import { isHttpSuccessResponse } from "sections/shared/utils/typeGuards/typeGuardsFunctions";
 import { Plan, PlanUpdateStructure } from "modules/plans/domain/Plan";
 import { PlansRepository } from "modules/plans/domain/PlansRepository";
@@ -27,7 +28,7 @@ interface ContextState {
   updateCompanyPlanPeriod: (
     company_id: number,
     data: PlanUpdateStructure,
-  ) => void;
+  ) => Promise<HttpResponseInterface<boolean>>;
   orderPlans: OrderItem;
   setOrderPlans: (order: OrderItem) => void;
   getPlan: (id: number) => void;
@@ -78,11 +79,6 @@ export const PlansContextProvider = ({
     data: PlanUpdateStructure,
   ) => {
     setLoading(true);
-    // eslint-disable-next-line no-console
-    console.log("[PlansContext] PUT /api/companies/{id}/company-plan payload", {
-      company_id,
-      payload: data,
-    });
     const response = await updateCompanyPlan(repository, company_id, data);
 
     if (isHttpSuccessResponse(response)) {

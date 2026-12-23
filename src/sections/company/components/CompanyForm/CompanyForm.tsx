@@ -52,6 +52,11 @@ const CREATE_SUBMIT_ERROR =
   "No se ha podido crear el cliente. Inténtalo de nuevo; si sigue fallando, avisa a soporte.";
 const EDIT_SUBMIT_ERROR =
   "No se ha podido guardar el cliente. Inténtalo de nuevo; si sigue fallando, avisa a soporte.";
+const PLAN_SAVE_ERROR =
+  "Los datos del cliente se han guardado, pero el plan no. Revisa el plan y la fecha de inicio e inténtalo de nuevo.";
+
+/** Default plan when creating a client, and the "Pendiente" plan id. */
+export const PENDING_PLAN_ID = 7;
 
 function isHideBillingAddressEnabled(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
@@ -129,7 +134,8 @@ const CompanyForm = ({
 }: Props): React.ReactElement => {
   // plan_id from "Tipo de plan" dropdown (stored as string; sent as number in company-plan payload)
   const [formState, setFormState] = useState<{ company_plan_id: string }>({
-    company_plan_id: client?.plan?.plan_id?.toString() || "1",
+    company_plan_id:
+      client?.plan?.plan_id?.toString() || String(PENDING_PLAN_ID),
   });
   const [hasTouchedPlan, setHasTouchedPlan] = useState(false);
   const { user } = useAuthContext();
@@ -257,9 +263,15 @@ const CompanyForm = ({
       }
 
       const formData = new FormData();
-      const formattedDate = formatDateWithDash(
-        values.plan?.start_date || new Date().toISOString().split("T")[0],
-      );
+      // Create: only format a date the user actually chose. Without one the
+      // backend uses the 1st of next month. Edit keeps today's fallback.
+      const formattedDate = isCreate
+        ? values.plan?.start_date
+          ? formatDateWithDash(values.plan.start_date)
+          : ""
+        : formatDateWithDash(
+            values.plan?.start_date || new Date().toISOString().split("T")[0],
+          );
 
       Object.keys(values).forEach((key) => {
         if (!EXCLUDED_FIELDS.includes(key)) {
@@ -303,7 +315,11 @@ const CompanyForm = ({
         formData.append("address", JSON.stringify(defaultAddress));
       }
 
-      if (formattedDate) {
+      if (isCreate) {
+        if (values.plan?.start_date && formattedDate) {
+          formData.append("start_date", formattedDate);
+        }
+      } else if (formattedDate) {
         formData.append("start_date", formattedDate);
       }
 
@@ -411,19 +427,25 @@ const CompanyForm = ({
       let planPayload: CompanyPlanPayload | undefined;
       if (type === "edit") {
         COMPANY_PLAN_FORM_DATA_KEYS.forEach((key) => formData.delete(key));
-        const [d, m, y] = formattedDate
-          ? formattedDate.split("-")
-          : ["", "", ""];
-        const dateYmd = d && m && y ? `${y}-${m}-${d}` : "";
         const planId = Number(formState.company_plan_id);
-        const comments =
-          (values as { plan_comments?: string })?.plan_comments ?? null;
-        planPayload = {
-          plan_id: planId,
-          date: dateYmd,
-          extension: 0,
-          comments: comments === "" ? null : comments,
-        };
+        const clientPlanId = client?.plan?.plan_id;
+        const remainsPending =
+          clientPlanId === PENDING_PLAN_ID && planId === PENDING_PLAN_ID;
+        // Pendiente has no billing; PUT company-plan returns 422 if we send it.
+        if (!remainsPending) {
+          const [d, m, y] = formattedDate
+            ? formattedDate.split("-")
+            : ["", "", ""];
+          const dateYmd = d && m && y ? `${y}-${m}-${d}` : "";
+          const comments =
+            (values as { plan_comments?: string })?.plan_comments ?? null;
+          planPayload = {
+            plan_id: planId,
+            date: dateYmd,
+            extension: 0,
+            comments: comments === "" ? null : comments,
+          };
+        }
       }
 
       const response = await onSubmit(
@@ -434,12 +456,19 @@ const CompanyForm = ({
 
       const res = (response ?? null) as {
         success?: boolean;
+        planError?: boolean;
         errors?: unknown;
         data?: unknown;
         message?: string;
       } | null;
 
-      if (res?.success) {
+      if (res?.planError) {
+        setErrors({});
+        setStatus({
+          serverTitle: PLAN_SAVE_ERROR,
+          serverLines: [],
+        });
+      } else if (res?.success) {
         setIsOpen(false);
         setStatus(undefined);
         setErrors({});
@@ -1082,6 +1111,7 @@ const CompanyForm = ({
                 <ReusableSelect
                   label="Plan"
                   options={billingOptions}
+                  hideNone
                   setValue={(value) => {
                     setHasTouchedPlan(true);
                     handleFormStateChange("company_plan_id", value);

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ThemeProvider } from "styled-components";
@@ -8,7 +8,7 @@ import { Company } from "modules/user/domain/User";
 import { AuthContext } from "sections/auth/AuthContext/AuthContext";
 import { CompanyContext } from "sections/company/CompanyContext/CompanyContext";
 import { ContactContext } from "sections/contact/ContactContext/ContactContext";
-import CompanyForm from "./CompanyForm";
+import CompanyForm, { type CompanyPlanPayload } from "./CompanyForm";
 
 vi.mock("sections/shared/components/ReusableModal/ReusableModal", () => ({
   default: () => null,
@@ -41,6 +41,67 @@ const clientWithoutAddress = {
     plan_name: "Basico",
   },
 } as unknown as Company;
+
+const pendingClient = {
+  ...clientWithoutAddress,
+  plan: {
+    start_date: "01-01-2026",
+    plan_id: 7,
+    comments: "",
+    billing: "",
+    plan_name: "Pendiente",
+  },
+} as unknown as Company;
+
+const planSaveErrorMessage =
+  "Los datos del cliente se han guardado, pero el plan no. Revisa el plan y la fecha de inicio e inténtalo de nuevo.";
+
+const renderEditForm = (
+  client: Company,
+  onSubmit: (
+    company: FormData,
+    id?: number,
+    planPayload?: CompanyPlanPayload,
+  ) => Promise<unknown>,
+  setIsOpen = vi.fn(),
+) => {
+  const view = render(
+    <ThemeProvider theme={theme}>
+      <AuthContext.Provider
+        value={{ user: { id: 1, type: "Nomade" } } as never}
+      >
+        <CompanyContext.Provider
+          value={
+            {
+              isSuccess: false,
+              isError: false,
+              loading: false,
+              editCompanyCms: vi.fn(),
+            } as never
+          }
+        >
+          <ContactContext.Provider
+            value={
+              {
+                contact_types: [],
+                getAllContactTypes: vi.fn(),
+              } as never
+            }
+          >
+            <CompanyForm
+              type="edit"
+              client={client}
+              onSubmit={onSubmit}
+              setIsOpen={setIsOpen}
+            />
+          </ContactContext.Provider>
+        </CompanyContext.Provider>
+      </AuthContext.Provider>
+    </ThemeProvider>,
+  );
+
+  return { ...view, setIsOpen };
+};
 
 describe("Given the CompanyForm component", () => {
   describe("When editing a company that has no address", () => {
@@ -272,6 +333,127 @@ describe("Given the CompanyForm component", () => {
         expect(setIsOpen).toHaveBeenCalledWith(false);
       });
       expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    test("Then creating without touching the plan sends plan_id 7 and omits start_date", async () => {
+      const onSubmit = vi.fn().mockResolvedValue({ success: true, data: {} });
+      const user = userEvent.setup({ delay: null });
+      const { container } = renderCreateForm(onSubmit);
+
+      await fillCreateClientForm(user, container);
+      await user.click(screen.getByRole("button", { name: "Crear cliente" }));
+
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+      });
+
+      const formData = onSubmit.mock.calls[0][0] as FormData;
+      expect(formData.get("plan_id")).toBe("7");
+      expect(formData.has("start_date")).toBe(false);
+    });
+
+    test("Then creating with Estándar Trimestral and a start date sends plan_id 4 and start_date 01-02-2027", async () => {
+      const onSubmit = vi.fn().mockResolvedValue({ success: true, data: {} });
+      const user = userEvent.setup({ delay: null });
+      const { container } = renderCreateForm(onSubmit);
+
+      await fillCreateClientForm(user, container);
+      await user.click(screen.getByRole("combobox"));
+      await user.click(
+        await screen.findByRole("option", { name: "Estándar Trimestral" }),
+      );
+
+      const startDate =
+        container.querySelector<HTMLInputElement>("#start_date");
+      if (!startDate) {
+        throw new Error("Missing #start_date");
+      }
+      fireEvent.change(startDate, { target: { value: "2027-02-01" } });
+
+      await user.click(screen.getByRole("button", { name: "Crear cliente" }));
+
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+      });
+
+      const formData = onSubmit.mock.calls[0][0] as FormData;
+      expect(formData.get("plan_id")).toBe("4");
+      expect(formData.get("start_date")).toBe("01-02-2027");
+    });
+  });
+
+  describe("When editing a company plan", () => {
+    test("Then leaving plan 1 unchanged keeps planPayload.plan_id at 1", async () => {
+      const onSubmit = vi.fn().mockResolvedValue({ success: true });
+      renderEditForm(clientWithoutAddress, onSubmit);
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Guardar cambios" }),
+      );
+
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
+
+      const planPayload = onSubmit.mock.calls[0][2] as CompanyPlanPayload;
+      expect(planPayload.plan_id).toBe(1);
+    });
+
+    test("Then leaving a Pendiente client on Pendiente does not build planPayload", async () => {
+      const onSubmit = vi.fn().mockResolvedValue({ success: true });
+      renderEditForm(pendingClient, onSubmit);
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Guardar cambios" }),
+      );
+
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
+
+      expect(onSubmit.mock.calls[0][2]).toBeUndefined();
+    });
+
+    test("Then changing a Pendiente client to plan 1 sends planPayload.plan_id 1", async () => {
+      const onSubmit = vi.fn().mockResolvedValue({ success: true });
+      const user = userEvent.setup({ delay: null });
+      renderEditForm(pendingClient, onSubmit);
+
+      await user.click(screen.getByRole("combobox"));
+      await user.click(
+        await screen.findByRole("option", { name: "Básico Mensual" }),
+      );
+      await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
+
+      const planPayload = onSubmit.mock.calls[0][2] as CompanyPlanPayload;
+      expect(planPayload.plan_id).toBe(1);
+    });
+
+    test("Then a planError response shows the warning and keeps the form open", async () => {
+      const onSubmit = vi.fn().mockResolvedValue({
+        success: false,
+        planError: true,
+      });
+      const setIsOpen = vi.fn();
+      renderEditForm(clientWithoutAddress, onSubmit, setIsOpen);
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Guardar cambios" }),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          planSaveErrorMessage,
+        );
+      });
+      expect(setIsOpen).not.toHaveBeenCalledWith(false);
+      expect(
+        screen.getByRole("button", { name: "Guardar cambios" }),
+      ).toBeInTheDocument();
     });
   });
 });
