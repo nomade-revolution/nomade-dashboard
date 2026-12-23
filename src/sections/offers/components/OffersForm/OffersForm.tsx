@@ -488,6 +488,12 @@ const OffersForm = ({
       return;
     }
 
+    if (offerImages.length === 0) {
+      setSubmitError("La oferta debe tener al menos una foto.");
+      setSubmitting(false);
+      return;
+    }
+
     setSubmitError("");
 
     // Ensure offerableData is not empty - if it is, backend will fail
@@ -501,7 +507,7 @@ const OffersForm = ({
       formState.offerable_type,
       formState.location,
       location_id,
-      true,
+      offer ? Boolean(offer.active) : true,
       company.id,
       file!,
       offerCategories,

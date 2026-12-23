@@ -16,6 +16,7 @@ import OffersButton from "sections/offers/components/OffersButton/OffersButton";
 import OffersForm from "sections/offers/components/OffersForm/OffersForm";
 import ReusableModal from "sections/shared/components/ReusableModal/ReusableModal";
 import ExportFilesButton from "sections/shared/components/ExportButton/ExportButton";
+import ErrorFeedback from "sections/shared/components/Feedbacks/components/ErrorFeedback/ErrorFeedback";
 import {
   setOrDeleteSearchParam,
   toCleanQueryString,
@@ -27,6 +28,7 @@ const OffersPage = (): React.ReactElement => {
     offers,
     pagination,
     loading,
+    error,
     order,
     createNewOffer,
     exportOffersExcel,
@@ -131,6 +133,11 @@ const OffersPage = (): React.ReactElement => {
               }}
             />
           </div>
+          {error ? (
+            <div role="alert">
+              <ErrorFeedback text={error} />
+            </div>
+          ) : null}
           <DashboardTable
             bodySections={offers}
             headerSections={offersHeaderSections}

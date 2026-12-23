@@ -1,4 +1,10 @@
-import React, { createContext, useCallback, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { isHttpSuccessResponse } from "../../shared/utils/typeGuards/typeGuardsFunctions";
 import {
   createOffer,
@@ -48,6 +54,34 @@ interface ContextState {
   exportOffersExcel: () => void;
 }
 
+const offerSaveErrorMessage = (response: unknown): string => {
+  if (!response || typeof response !== "object") {
+    return "No se ha podido guardar la oferta.";
+  }
+
+  const payload = response as {
+    errors?: { active?: string[] | string };
+    message?: unknown;
+    error?: unknown;
+  };
+  const activeErrors = payload.errors?.active;
+  const firstActiveError = Array.isArray(activeErrors)
+    ? activeErrors[0]
+    : activeErrors;
+
+  if (typeof firstActiveError === "string" && firstActiveError) {
+    return firstActiveError;
+  }
+  if (typeof payload.message === "string" && payload.message) {
+    return payload.message;
+  }
+  if (typeof payload.error === "string" && payload.error) {
+    return payload.error;
+  }
+
+  return "No se ha podido guardar la oferta.";
+};
+
 export const OffersContext = createContext<ContextState>({} as ContextState);
 
 export const OffersContextProvider = ({
@@ -65,6 +99,31 @@ export const OffersContextProvider = ({
 
   const { token } = useAuthContext();
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
+  const feedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearFeedbackTimeout = () => {
+    if (feedbackTimeoutRef.current !== null) {
+      clearTimeout(feedbackTimeoutRef.current);
+      feedbackTimeoutRef.current = null;
+    }
+  };
+
+  const scheduleFeedbackReset = (delayMs: number) => {
+    clearFeedbackTimeout();
+    feedbackTimeoutRef.current = setTimeout(() => {
+      setIsSuccess(false);
+      setError("");
+      feedbackTimeoutRef.current = null;
+    }, delayMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimeoutRef.current !== null) {
+        clearTimeout(feedbackTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const getAllOffers = useCallback(
     async (page: number, per_page: number, params: FilterParams) => {
@@ -125,6 +184,7 @@ export const OffersContextProvider = ({
   }, [repository]);
 
   const createNewOffer = async (offer: FormData) => {
+    clearFeedbackTimeout();
     const response = await createOffer(repository, offer);
 
     if (isHttpSuccessResponse(response)) {
@@ -134,41 +194,47 @@ export const OffersContextProvider = ({
       setError(response.error as never);
     }
 
-    setTimeout(() => {
-      setIsSuccess(false);
-      setError("");
-    }, 3000);
+    scheduleFeedbackReset(3000);
 
     return response;
   };
 
   const modifyOffer = async (offer: FormData, offer_id?: number) => {
     setLoading(true);
-    const response = await editOffer(repository, offer, offer_id!);
+    clearFeedbackTimeout();
+    setError(null);
+    setIsSuccess(false);
+    try {
+      const response = await editOffer(repository, offer, offer_id!);
 
-    // Backend response received
+      if (isHttpSuccessResponse(response)) {
+        setIsSuccess(true);
+        const newOffers = offers.map((prevOffer) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          if (prevOffer.id === (response as any).data.id) {
+            return response.data;
+          }
+          return prevOffer;
+        });
+        setOffers(newOffers as unknown as FullOffer[]);
+        setOffer(response.data as unknown as FullOffer);
+        scheduleFeedbackReset(3000);
+      } else {
+        setError(offerSaveErrorMessage(response));
+        scheduleFeedbackReset(8000);
+      }
 
-    if (isHttpSuccessResponse(response)) {
-      setIsSuccess(true);
-      const newOffers = offers.map((prevOffer) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        if (prevOffer.id === (response as any).data.id) {
-          return response.data;
-        }
-        return prevOffer;
-      });
-      setOffers(newOffers as unknown as FullOffer[]);
-      setOffer(response.data as unknown as FullOffer);
-    } else {
-      setError(response.error as never);
+      return response;
+    } catch {
+      setError("No se ha podido guardar la oferta.");
+      scheduleFeedbackReset(8000);
+      return {
+        success: false,
+        message: "No se ha podido guardar la oferta.",
+      };
+    } finally {
+      setLoading(false);
     }
-
-    setTimeout(() => {
-      setIsSuccess(false);
-      setError("");
-    }, 3000);
-    setLoading(false);
-    return response;
   };
 
   return (
