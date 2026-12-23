@@ -1,4 +1,10 @@
-import React, { createContext, useCallback, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { isHttpSuccessResponse } from "../../shared/utils/typeGuards/typeGuardsFunctions";
 import {
   createOffer,
@@ -93,6 +99,31 @@ export const OffersContextProvider = ({
 
   const { token } = useAuthContext();
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
+  const feedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearFeedbackTimeout = () => {
+    if (feedbackTimeoutRef.current !== null) {
+      clearTimeout(feedbackTimeoutRef.current);
+      feedbackTimeoutRef.current = null;
+    }
+  };
+
+  const scheduleFeedbackReset = (delayMs: number) => {
+    clearFeedbackTimeout();
+    feedbackTimeoutRef.current = setTimeout(() => {
+      setIsSuccess(false);
+      setError("");
+      feedbackTimeoutRef.current = null;
+    }, delayMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimeoutRef.current !== null) {
+        clearTimeout(feedbackTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const getAllOffers = useCallback(
     async (page: number, per_page: number, params: FilterParams) => {
@@ -153,6 +184,7 @@ export const OffersContextProvider = ({
   }, [repository]);
 
   const createNewOffer = async (offer: FormData) => {
+    clearFeedbackTimeout();
     const response = await createOffer(repository, offer);
 
     if (isHttpSuccessResponse(response)) {
@@ -162,16 +194,16 @@ export const OffersContextProvider = ({
       setError(response.error as never);
     }
 
-    setTimeout(() => {
-      setIsSuccess(false);
-      setError("");
-    }, 3000);
+    scheduleFeedbackReset(3000);
 
     return response;
   };
 
   const modifyOffer = async (offer: FormData, offer_id?: number) => {
     setLoading(true);
+    clearFeedbackTimeout();
+    setError(null);
+    setIsSuccess(false);
     try {
       const response = await editOffer(repository, offer, offer_id!);
 
@@ -186,21 +218,16 @@ export const OffersContextProvider = ({
         });
         setOffers(newOffers as unknown as FullOffer[]);
         setOffer(response.data as unknown as FullOffer);
+        scheduleFeedbackReset(3000);
       } else {
         setError(offerSaveErrorMessage(response));
+        scheduleFeedbackReset(8000);
       }
 
-      setTimeout(() => {
-        setIsSuccess(false);
-        setError("");
-      }, 8000);
       return response;
     } catch {
       setError("No se ha podido guardar la oferta.");
-      setTimeout(() => {
-        setIsSuccess(false);
-        setError("");
-      }, 8000);
+      scheduleFeedbackReset(8000);
       return {
         success: false,
         message: "No se ha podido guardar la oferta.",
