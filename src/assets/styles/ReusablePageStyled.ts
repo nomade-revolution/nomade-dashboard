@@ -40,6 +40,44 @@ const ReusablePageStyled = styled.main`
     }
   }
 
+  &.clients-page {
+    @media (max-width: 879px) {
+      padding-top: 16px;
+
+      .dashboard__filtersContainer,
+      .dashboard__selectsContainer,
+      .dashboard__filters,
+      .dashboard__empty {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+
+      .dashboard__filtersContainer {
+        align-items: stretch;
+      }
+
+      .dashboard__btns-section {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        width: 100%;
+      }
+
+      .dashboard__selectsContainer {
+        align-items: stretch;
+      }
+
+      .dashboard__select {
+        padding-left: 0;
+        width: 100%;
+      }
+
+      .dashboard__filters {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+      }
+    }
+  }
+
   .dashboard {
     width: 100%;
     &__table {
