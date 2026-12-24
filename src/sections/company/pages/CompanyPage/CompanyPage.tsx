@@ -24,6 +24,16 @@ import {
   setOrDeleteSearchParam,
   toCleanQueryString,
 } from "sections/shared/utils/queryParams/queryParams";
+import ReusableSelect from "sections/shared/components/ReusableSelect/ReusableSelect";
+import { FaFilter } from "react-icons/fa6";
+import { LuFilter } from "react-icons/lu";
+import { IoMdClose } from "react-icons/io";
+import {
+  companyPlanFilterOptions,
+  companyStatusFilterOptions,
+  isCompanyPlanFilter,
+  isCompanyStatusFilter,
+} from "sections/company/utils/companyFilters";
 
 function isCompanyCreateSuccess(
   response: unknown,
@@ -39,6 +49,8 @@ function isCompanyCreateSuccess(
 const CompaniesPage = (): React.ReactElement => {
   const [searchText, setSearchText] = useState<string>("");
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const [isOpenFilters, setIsOpenFilters] = useState<boolean>(false);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -54,6 +66,10 @@ const CompaniesPage = (): React.ReactElement => {
     getCompaniesStatusBadge,
   } = useCompanyContext();
   const searchParam = searchParams.get("search") ?? "";
+  const planParam = searchParams.get("plan") ?? "";
+  const statusParam = searchParams.get("status") ?? "";
+  const plan = isCompanyPlanFilter(planParam) ? planParam : "";
+  const status = isCompanyStatusFilter(statusParam) ? statusParam : "";
 
   const navigateToPageWithParams = (
     pageNumber: number,
@@ -84,19 +100,22 @@ const CompaniesPage = (): React.ReactElement => {
 
     filters.order = [{ by: activeOrder.sortTag, dir: activeOrder.direction }];
 
+    const requestFilters: Record<string, unknown> = {};
     if (searchParam) {
-      (filters as any).filters = {};
-      (filters as any).filters.search = searchParam;
+      requestFilters.search = searchParam;
+    }
+    if (plan) {
+      requestFilters.plans = [plan];
+    }
+    if (status) {
+      requestFilters.statuses = [status];
+    }
+    if (Object.keys(requestFilters).length > 0) {
+      (filters as any).filters = requestFilters;
     }
 
     getCompaniesPaginated(+page!, 10, filters);
-  }, [
-    getCompaniesPaginated,
-    orderCompanies.direction,
-    orderCompanies.sortTag,
-    page,
-    searchParam,
-  ]);
+  }, [getCompaniesPaginated, orderCompanies, page, searchParam, plan, status]);
 
   useEffect(() => {
     setSearchText(searchParam);
@@ -108,6 +127,12 @@ const CompaniesPage = (): React.ReactElement => {
     gteCompaniesData();
     getCompaniesStatusBadge();
   }, [page, gteCompaniesData, getCompaniesStatusBadge, queryKey]);
+
+  useEffect(() => {
+    if (!loading) {
+      setHasLoadedOnce(true);
+    }
+  }, [loading]);
 
   const handleCreateCompany = async (companyFormData: FormData) => {
     const response = await postCompanyCms(companyFormData);
@@ -122,15 +147,25 @@ const CompaniesPage = (): React.ReactElement => {
     return <Loader width="20px" height="20px" />;
   }
 
+  const hasActiveFilters = Boolean(searchParam || plan || status);
+  const showEmptyFilterMessage =
+    hasLoadedOnce && hasActiveFilters && companies.length === 0;
+
   return (
-    <ReusablePageStyled className="dashboard">
-      <div className="dashboard__searchContainer">
+    <ReusablePageStyled className="dashboard clients-page">
+      <div className="dashboard__filtersContainer">
         <section className="dashboard__btns-section">
           <ActionButton
             color={theme.colors.darkBlue}
             icon={<IoAddCircle className="dashboard__create--icon" />}
             onClick={() => setIsModalOpen(true)}
             text="Crear cliente"
+          />
+          <ActionButton
+            icon={<FaFilter />}
+            color={theme.colors.darkBlue}
+            text="Filtros"
+            onClick={() => setIsOpenFilters(!isOpenFilters)}
           />
           <ExportFilesButton
             action={() => exportCompaniesExcel()}
@@ -149,6 +184,63 @@ const CompaniesPage = (): React.ReactElement => {
           }}
         />
       </div>
+      {isOpenFilters && (
+        <section className="dashboard__selectsContainer">
+          <div className="dashboard__select">
+            <ReusableSelect
+              label="Filtrar por plan"
+              options={companyPlanFilterOptions}
+              setValue={(value) => {
+                navigateToPageWithParams(1, { plan: value || null });
+              }}
+              value={plan}
+            />
+          </div>
+          <div className="dashboard__select">
+            <ReusableSelect
+              label="Filtrar por status"
+              options={companyStatusFilterOptions}
+              setValue={(value) => {
+                navigateToPageWithParams(1, { status: value || null });
+              }}
+              value={status}
+            />
+          </div>
+        </section>
+      )}
+      <div className="dashboard__filters filters">
+        {plan && (
+          <div className="filters__filter">
+            <LuFilter />
+            <span>Plan: {plan}</span>
+            <button
+              type="button"
+              aria-label="Quitar filtro de plan"
+              onClick={() => navigateToPageWithParams(1, { plan: null })}
+            >
+              <IoMdClose size={20} color="#fff" />
+            </button>
+          </div>
+        )}
+        {status && (
+          <div className="filters__filter">
+            <LuFilter />
+            <span>Status: {status}</span>
+            <button
+              type="button"
+              aria-label="Quitar filtro de status"
+              onClick={() => navigateToPageWithParams(1, { status: null })}
+            >
+              <IoMdClose size={20} color="#fff" />
+            </button>
+          </div>
+        )}
+      </div>
+      {showEmptyFilterMessage && (
+        <p className="dashboard__empty">
+          No hay clientes que coincidan con los filtros aplicados
+        </p>
+      )}
       <div className="dashboard__table">
         <DashboardTable
           bodySections={companies}

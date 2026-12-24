@@ -1,3 +1,4 @@
+import { useId } from "react";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import FormControl from "@mui/material/FormControl";
@@ -22,6 +23,8 @@ export default function ReusableSelect({
   hideNone = false,
 }: ReusableSelectProps) {
   // const breakpoint = useMediaQuery("min-width: 1000px");
+  const selectId = useId();
+  const labelId = `${selectId}-label`;
   const handleChange = (event: SelectChangeEvent) => {
     setValue(event.target.value);
   };
@@ -35,9 +38,10 @@ export default function ReusableSelect({
         maxWidth: 400,
       }}
     >
-      <InputLabel id="select-label">{label}</InputLabel>
+      <InputLabel id={labelId}>{label}</InputLabel>
       <Select
-        id="select-label"
+        id={selectId}
+        labelId={labelId}
         aria-label="Seleccionar opciones"
         value={value}
         label={label}
